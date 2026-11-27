@@ -220,8 +220,20 @@ class MainPlayerGestureListener(
             return false
         }
 
-        // Multi-finger gestures are used to zoom and pan the video, not for volume/brightness
-        if (hasScaled || movingEvent.pointerCount > 1) {
+        // Multi-finger gestures are handled by the scale gesture detector (zoom + pan)
+        if (movingEvent.pointerCount > 1) {
+            return false
+        }
+
+        // While the video is zoomed in, dragging with one finger pans it
+        if (binding.surfaceView.isZoomed) {
+            // distanceX/Y are (previous - current), so invert them to follow the finger
+            binding.surfaceView.panBy(-distanceX, -distanceY)
+            return true
+        }
+
+        // Don't turn the end of a pinch (zoomed all the way out) into a volume/brightness change
+        if (hasScaled) {
             return false
         }
 

@@ -136,6 +136,10 @@ public class ExpandableSurfaceView extends SurfaceView {
         applyTransform();
     }
 
+    public boolean isZoomed() {
+        return zoomState.isZoomed();
+    }
+
     public void resetZoom() {
         if (!zoomState.isZoomed()) {
             return;
