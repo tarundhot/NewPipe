@@ -3,8 +3,11 @@ package org.schabi.newpipe.views;
 import android.content.Context;
 import android.util.AttributeSet;
 import android.view.SurfaceView;
+import android.view.View;
 
 import com.google.android.exoplayer2.ui.AspectRatioFrameLayout;
+
+import org.schabi.newpipe.player.helper.VideoZoomState;
 
 import static com.google.android.exoplayer2.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT;
 import static com.google.android.exoplayer2.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM;
@@ -16,6 +19,7 @@ public class ExpandableSurfaceView extends SurfaceView {
     private float videoAspectRatio = 0.0f;
     private float scaleX = 1.0f;
     private float scaleY = 1.0f;
+    private final VideoZoomState zoomState = new VideoZoomState();
 
     public ExpandableSurfaceView(final Context context, final AttributeSet attrs) {
         super(context, attrs);
@@ -68,8 +72,76 @@ public class ExpandableSurfaceView extends SurfaceView {
     @Override
     protected void onLayout(final boolean changed,
                             final int left, final int top, final int right, final int bottom) {
-        setScaleX(scaleX);
-        setScaleY(scaleY);
+        final View parent = (View) getParent();
+        if (parent != null) {
+            zoomState.clamp(getContentWidth(), getContentHeight(),
+                    parent.getWidth(), parent.getHeight());
+        }
+        applyTransform();
+    }
+
+    private void applyTransform() {
+        setScaleX(scaleX * zoomState.getZoom());
+        setScaleY(scaleY * zoomState.getZoom());
+        setTranslationX(zoomState.getTranslationX());
+        setTranslationY(zoomState.getTranslationY());
+    }
+
+    /** @return the width of the video on screen at zoom 1, i.e. with only resize mode applied */
+    private float getContentWidth() {
+        return getWidth() * scaleX;
+    }
+
+    /** @return the height of the video on screen at zoom 1, i.e. with only resize mode applied */
+    private float getContentHeight() {
+        return getHeight() * scaleY;
+    }
+
+    /*//////////////////////////////////////////////////////////////////////////
+    // Pinch to zoom
+    //////////////////////////////////////////////////////////////////////////*/
+
+    /**
+     * Zooms the video by {@code factor} around the focus point.
+     *
+     * @param factor scale factor to multiply the current zoom by
+     * @param focusX x coordinate of the focus point, in the parent's coordinate system
+     * @param focusY y coordinate of the focus point, in the parent's coordinate system
+     */
+    public void zoomBy(final float factor, final float focusX, final float focusY) {
+        final View parent = (View) getParent();
+        if (parent == null) {
+            return;
+        }
+        zoomState.zoomBy(factor,
+                focusX - (getLeft() + getRight()) / 2.0f,
+                focusY - (getTop() + getBottom()) / 2.0f,
+                getContentWidth(), getContentHeight(), parent.getWidth(), parent.getHeight());
+        applyTransform();
+    }
+
+    /**
+     * Moves the zoomed video by the given amount of pixels, within the video's bounds.
+     *
+     * @param dx horizontal distance in pixels
+     * @param dy vertical distance in pixels
+     */
+    public void panBy(final float dx, final float dy) {
+        final View parent = (View) getParent();
+        if (parent == null) {
+            return;
+        }
+        zoomState.panBy(dx, dy,
+                getContentWidth(), getContentHeight(), parent.getWidth(), parent.getHeight());
+        applyTransform();
+    }
+
+    public void resetZoom() {
+        if (!zoomState.isZoomed()) {
+            return;
+        }
+        zoomState.reset();
+        applyTransform();
     }
 
     /**
@@ -91,6 +163,7 @@ public class ExpandableSurfaceView extends SurfaceView {
         }
 
         resizeMode = newResizeMode;
+        zoomState.reset();
         requestLayout();
     }
 
@@ -105,6 +178,7 @@ public class ExpandableSurfaceView extends SurfaceView {
         }
 
         videoAspectRatio = aspectRatio;
+        zoomState.reset();
         requestLayout();
     }
 }

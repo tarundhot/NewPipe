@@ -2,6 +2,7 @@ package org.schabi.newpipe.player.gesture
 
 import android.util.Log
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.View.OnTouchListener
 import android.widget.ProgressBar
@@ -31,7 +32,52 @@ class MainPlayerGestureListener(
 ) : BasePlayerGestureListener(playerUi), OnTouchListener {
     private var isMoving = false
 
+    /** Whether a pinch happened during the current touch sequence (reset on the first finger). */
+    private var hasScaled = false
+
+    private val scaleGestureDetector = ScaleGestureDetector(
+        player.context,
+        object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            private var lastFocusX = 0f
+            private var lastFocusY = 0f
+
+            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                // Only allow zooming in fullscreen: otherwise the zoomed surface would be drawn
+                // over the rest of the video detail screen
+                if (!playerUi.isFullscreen || player.currentState == Player.STATE_BLOCKED) {
+                    return false
+                }
+                hasScaled = true
+                lastFocusX = detector.focusX
+                lastFocusY = detector.focusY
+                if (playerUi.isControlsVisible) {
+                    playerUi.hideControls(0, 0)
+                }
+                return true
+            }
+
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                binding.surfaceView.zoomBy(detector.scaleFactor, detector.focusX, detector.focusY)
+                // moving both fingers together pans the zoomed video
+                binding.surfaceView.panBy(
+                    detector.focusX - lastFocusX,
+                    detector.focusY - lastFocusY
+                )
+                lastFocusX = detector.focusX
+                lastFocusY = detector.focusY
+                return true
+            }
+        }
+    ).apply {
+        // double-tap-and-drag would conflict with double tap to seek
+        isQuickScaleEnabled = false
+    }
+
     override fun onTouch(v: View, event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            hasScaled = false
+        }
+        scaleGestureDetector.onTouchEvent(event)
         super.onTouch(v, event)
         if (event.action == MotionEvent.ACTION_UP && isMoving) {
             isMoving = false
@@ -171,6 +217,11 @@ class MainPlayerGestureListener(
         distanceY: Float
     ): Boolean {
         if (initialEvent == null || !playerUi.isFullscreen) {
+            return false
+        }
+
+        // Multi-finger gestures are used to zoom and pan the video, not for volume/brightness
+        if (hasScaled || movingEvent.pointerCount > 1) {
             return false
         }
 
